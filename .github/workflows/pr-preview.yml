@@ -3,24 +3,28 @@ name: PR Preview Channel
 on:
   pull_request:
     branches: [main]
-    types: [opened, synchronize, reopened]
+    types: [labeled, unlabeled, synchronize, reopened, closed]
 
 permissions:
   contents: read
   id-token: write
   pull-requests: write
 
+concurrency:
+  group: pr-preview-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
 jobs:
-  preview-hosting:
-    name: Deploy Ephemeral Hosting Preview
-    if: github.event.pull_request.head.repo.full_name == github.repository
+  deploy-preview:
+    name: Deploy PR Preview Environment
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.state == 'open' &&
+      contains(github.event.pull_request.labels.*.name, 'deploy-preview') &&
+      (github.event.action != 'labeled' || github.event.label.name == 'deploy-preview')
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        with:
-          node-version: "22"
-          cache: "npm"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Authenticate to GCP via Workload Identity (OIDC)
         uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3
@@ -29,43 +33,141 @@ jobs:
           service_account: ${{ vars.GCP_WIF_SERVICE_ACCOUNT }}
           export_environment_variables: true
 
-      - run: npm ci
-      - name: Build production bundle
-        env:
-          NEXT_PUBLIC_APP_VERSION: pr-${{ github.event.pull_request.number }}
-          NEXT_PUBLIC_GIT_SHA: ${{ github.sha }}
-          NEXT_PUBLIC_DONATION_WALLET_ADDRESS: ${{ vars.NEXT_PUBLIC_DONATION_WALLET_ADDRESS }}
-          NEXT_PUBLIC_FIREBASE_API_KEY: ${{ vars.NEXT_PUBLIC_FIREBASE_API_KEY }}
-          NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN: ${{ vars.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN }}
-          NEXT_PUBLIC_FIREBASE_PROJECT_ID: ${{ vars.NEXT_PUBLIC_FIREBASE_PROJECT_ID }}
-          NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET: ${{ vars.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET }}
-          NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID: ${{ vars.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID }}
-          NEXT_PUBLIC_FIREBASE_APP_ID: ${{ vars.NEXT_PUBLIC_FIREBASE_APP_ID }}
-          NEXT_PUBLIC_GA_MEASUREMENT_ID: ${{ vars.NEXT_PUBLIC_GA_MEASUREMENT_ID }}
-        run: npm run build
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
 
-      - name: Deploy Firebase Hosting Preview Channel (7d expiry)
+      - name: Configure Artifact Registry Docker auth
+        run: gcloud auth configure-docker ${{ vars.GCP_REGION }}-docker.pkg.dev --quiet
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Set preview metadata
+        id: meta
+        run: |
+          PR_NUM="${{ github.event.pull_request.number }}"
+          TAG="pr-${PR_NUM}"
+          DEPLOYED_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          IMAGE_BASE="${{ vars.GCP_REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/kovexi/app"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "deployed_at=$DEPLOYED_AT" >> "$GITHUB_OUTPUT"
+          echo "image_base=$IMAGE_BASE" >> "$GITHUB_OUTPUT"
+
+      - name: Build & Push PR Preview Container Image
+        id: build_push
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          push: true
+          tags: ${{ steps.meta.outputs.image_base }}:${{ steps.meta.outputs.tag }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          build-args: |
+            NEXT_PUBLIC_APP_VERSION=${{ steps.meta.outputs.tag }}
+            NEXT_PUBLIC_GIT_SHA=${{ github.sha }}
+            NEXT_PUBLIC_DEPLOYED_AT=${{ steps.meta.outputs.deployed_at }}
+            NEXT_PUBLIC_DONATION_WALLET_ADDRESS=${{ vars.NEXT_PUBLIC_DONATION_WALLET_ADDRESS }}
+            NEXT_PUBLIC_FIREBASE_API_KEY=${{ vars.NEXT_PUBLIC_FIREBASE_API_KEY }}
+            NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN=${{ vars.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN }}
+            NEXT_PUBLIC_FIREBASE_PROJECT_ID=${{ vars.NEXT_PUBLIC_FIREBASE_PROJECT_ID }}
+            NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET=${{ vars.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET }}
+            NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID=${{ vars.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID }}
+            NEXT_PUBLIC_FIREBASE_APP_ID=${{ vars.NEXT_PUBLIC_FIREBASE_APP_ID }}
+            NEXT_PUBLIC_GA_MEASUREMENT_ID=${{ vars.NEXT_PUBLIC_GA_MEASUREMENT_ID }}
+
+      - name: Deploy 0%-Traffic Cloud Run Preview Revision
         id: preview
         run: |
-          set +e
-          OUT=$(npx -y firebase-tools@latest hosting:channel:deploy "pr-${{ github.event.pull_request.number }}" \
-            --expires 7d \
+          TAG="${{ steps.meta.outputs.tag }}"
+          IMAGE_DIGEST="${{ steps.meta.outputs.image_base }}@${{ steps.build_push.outputs.digest }}"
+          gcloud run deploy kovexi \
+            --image "$IMAGE_DIGEST" \
+            --region "${{ vars.GCP_REGION }}" \
             --project "${{ vars.GCP_PROJECT_ID }}" \
-            --json \
-            --non-interactive)
-          STATUS=$?
-          set -e
-          if [ "$STATUS" -ne 0 ]; then
-            echo "$OUT"
-            exit "$STATUS"
-          fi
-          URL=$(echo "$OUT" | node -e "const d=JSON.parse(require('fs').readFileSync(0,'utf8')); const first=Object.values(d.result||{})[0]; console.log(first?.url || '')")
-          echo "preview_url=$URL" >> "$GITHUB_OUTPUT"
+            --service-account "kovexi-runtime@${{ vars.GCP_PROJECT_ID }}.iam.gserviceaccount.com" \
+            --platform managed \
+            --allow-unauthenticated \
+            --port 8080 \
+            --cpu 1 \
+            --memory 1Gi \
+            --min-instances 0 \
+            --max-instances 5 \
+            --no-traffic \
+            --tag "$TAG" \
+            --set-env-vars "NEXT_PUBLIC_APP_VERSION=$TAG,NEXT_PUBLIC_GIT_SHA=${{ github.sha }},NEXT_PUBLIC_DEPLOYED_AT=${{ steps.meta.outputs.deployed_at }},NEXT_PUBLIC_DONATION_WALLET_ADDRESS=${{ vars.NEXT_PUBLIC_DONATION_WALLET_ADDRESS }},NEXT_PUBLIC_FIREBASE_API_KEY=${{ vars.NEXT_PUBLIC_FIREBASE_API_KEY }},NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN=${{ vars.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN }},NEXT_PUBLIC_FIREBASE_PROJECT_ID=${{ vars.NEXT_PUBLIC_FIREBASE_PROJECT_ID }},NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET=${{ vars.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET }},NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID=${{ vars.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID }},NEXT_PUBLIC_FIREBASE_APP_ID=${{ vars.NEXT_PUBLIC_FIREBASE_APP_ID }},NEXT_PUBLIC_GA_MEASUREMENT_ID=${{ vars.NEXT_PUBLIC_GA_MEASUREMENT_ID }}" \
+            --quiet
 
-      - name: Post Preview URL on PR
-        if: steps.preview.outputs.preview_url != ''
+          PREVIEW_URL=$(gcloud run services describe kovexi \
+            --region "${{ vars.GCP_REGION }}" \
+            --project "${{ vars.GCP_PROJECT_ID }}" \
+            --format=json | node -e "
+              const s = JSON.parse(require('fs').readFileSync(0,'utf8'));
+              const tr = (s.status?.traffic || []).find(t => t.tag === process.argv[1]);
+              console.log(tr?.url || '');
+            " "$TAG")
+          if [ -z "$PREVIEW_URL" ]; then
+            echo "::error::Failed to resolve preview URL for tag $TAG"
+            exit 1
+          fi
+          echo "preview_url=$PREVIEW_URL" >> "$GITHUB_OUTPUT"
+
+      - name: Smoke-check Preview /api/health
+        run: |
+          EXPECTED="${{ steps.meta.outputs.tag }}"
+          URL="${{ steps.preview.outputs.preview_url }}/api/health"
+          for i in $(seq 1 12); do
+            BODY=$(curl -sf "$URL" || true)
+            VER=$(echo "$BODY" | node -e "try{const d=JSON.parse(require('fs').readFileSync(0,'utf8'));console.log(d.version||'')}catch{}" 2>/dev/null || true)
+            if [ "$VER" = "$EXPECTED" ]; then
+              echo "Verified preview health: $VER at $URL"
+              exit 0
+            fi
+            sleep 3
+          done
+          echo "::error::Preview health check failed at $URL (expected version=$EXPECTED)"
+          exit 1
+
+      - name: Comment Preview URL on PR
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh pr comment "${{ github.event.pull_request.number }}" \
-            --body "Preview channel deployed: ${{ steps.preview.outputs.preview_url }}"
+            --body "Preview environment deployed (0% production traffic): ${{ steps.preview.outputs.preview_url }}
+          Commit: \`${{ github.sha }}\` · Tag: \`${{ steps.meta.outputs.tag }}\`
+          Remove the \`deploy-preview\` label or close/merge this PR to clean up this preview tag automatically."
+
+  cleanup-preview:
+    name: Cleanup PR Preview Tag
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      (github.event.action == 'closed' ||
+       (github.event.action == 'unlabeled' && github.event.label.name == 'deploy-preview'))
+    runs-on: ubuntu-latest
+    steps:
+      - name: Authenticate to GCP via Workload Identity (OIDC)
+        uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_WIF_SERVICE_ACCOUNT }}
+          export_environment_variables: true
+
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+
+      - name: Remove Cloud Run preview traffic tag
+        run: |
+          TAG="pr-${{ github.event.pull_request.number }}"
+          EXISTS=$(gcloud run services describe kovexi \
+            --region "${{ vars.GCP_REGION }}" \
+            --project "${{ vars.GCP_PROJECT_ID }}" \
+            --format=json | node -e "
+              const s = JSON.parse(require('fs').readFileSync(0,'utf8'));
+              console.log((s.status?.traffic || []).some(t => t.tag === process.argv[1]) ? 'yes' : 'no');
+            " "$TAG")
+          if [ "$EXISTS" = "yes" ]; then
+            gcloud run services update-traffic kovexi \
+              --region "${{ vars.GCP_REGION }}" \
+              --project "${{ vars.GCP_PROJECT_ID }}" \
+              --remove-tags "$TAG" \
+              --quiet
+            echo "Removed preview tag $TAG from Cloud Run."
+          else
+            echo "No active preview tag $TAG found — nothing to remove."
+          fi
