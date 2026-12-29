@@ -46,7 +46,10 @@ export function Navbar() {
   const { tier } = computeRank(profile.xp);
 
   return (
-    <header className="sticky top-0 z-40 border-b border-[#DCD8CC] bg-[#FAF9F5]/95 backdrop-blur-md">
+    <header
+      data-testid="site-navbar"
+      className="sticky top-0 z-40 isolate border-b border-[#DCD8CC] bg-[#FAF9F5]"
+    >
       <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-2 sm:gap-3 px-3 sm:px-4">
         <div className="flex shrink-0 items-center gap-3 sm:gap-4">
           <Link
@@ -175,7 +178,7 @@ export function Navbar() {
       </div>
 
       {/* Tablet Navigation (Phones use MobileBottomNav) */}
-      <div className="hidden md:flex xl:hidden items-center gap-1 overflow-x-auto border-t border-[#DCD8CC] bg-[#F2F0E8]/60 px-3 py-1.5">
+      <div className="hidden md:flex xl:hidden items-center gap-1 overflow-x-auto border-t border-[#DCD8CC] bg-[#F2F0E8] px-3 py-1.5">
         {NAV_ITEMS.map((item) => {
           const active =
             item.href === "/"

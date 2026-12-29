@@ -20,7 +20,7 @@ export function MobileBottomNav() {
     <nav
       data-testid="mobile-bottom-nav"
       aria-label="Mobile navigation"
-      className="md:hidden fixed bottom-0 inset-x-0 z-40 border-t border-[#DCD8CC] bg-[#FAF9F5]/95 backdrop-blur-md pb-[env(safe-area-inset-bottom)]"
+      className="md:hidden fixed bottom-0 inset-x-0 z-40 isolate border-t border-[#DCD8CC] bg-[#FAF9F5] pb-[env(safe-area-inset-bottom)]"
     >
       <div className="grid grid-cols-5">
         {MOBILE_TABS.map((item) => {
