@@ -1,0 +1,14 @@
+node_modules
+.next
+out
+.git
+.env
+.env.*
+!.env.example
+.firebase
+.backups
+coverage
+playwright-report
+test-results
+firebase-debug.log*
+public/solc/soljson-*.js

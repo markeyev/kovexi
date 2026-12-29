@@ -1,0 +1,42 @@
+# Kovexi — Ethereum & Solidity Smart Contract Academy
+
+> Canonical URL: https://kovexi.xyz
+> Free, zero-setup smart contract engineering platform with an in-browser Solidity 0.8.28 compiler and local Cancun EVM.
+
+## Core Platform
+- [Dashboard](https://kovexi.xyz/): Guided tracks for Zero-to-Solidity, Web2 Dev to Solidity, and DeFi & Security Auditors.
+- [In-Browser Sandbox IDE](https://kovexi.xyz/sandbox): Compile Solidity `^0.8.28` via Web Worker with pre-bundled OpenZeppelin imports, deploy to a local Cancun EVM with 5 pre-funded accounts, warp block time, inspect events/custom errors, or export to Foundry.
+- [Privacy-First Leaderboard](https://kovexi.xyz/leaderboard): Opt-in, zero-wallet pseudonymous standings (opaque random IDs; no Ethereum addresses exposed publicly).
+
+## Stream 1 — Theory & EVM Internals
+- [All Theory Modules](https://kovexi.xyz/learn/theory)
+- [Module 1: Blockchain & EVM Internals](https://kovexi.xyz/learn/theory/evm-internals)
+- [Module 2: Solidity Mastery](https://kovexi.xyz/learn/theory/solidity-mastery)
+- [Module 3: Token & DeFi Standards](https://kovexi.xyz/learn/theory/standards-and-tokens)
+- [Module 4: Proxies & Upgradeability](https://kovexi.xyz/learn/theory/architecture-patterns)
+- [Module 5: Security & Auditing](https://kovexi.xyz/learn/theory/security-and-auditing)
+- [Module 6: Ethereum Protocol Stack](https://kovexi.xyz/learn/theory/ethereum-protocol-stack)
+
+## Stream 2 — Interactive Smart Contract Builder
+- [All Builder Levels](https://kovexi.xyz/learn/build)
+- [Level 1: Counter & Custom Errors](https://kovexi.xyz/learn/build/counter)
+- [Level 2: EtherVault & Reentrancy Defense](https://kovexi.xyz/learn/build/ether-vault)
+- [Level 3: Custom ERC-20 Token](https://kovexi.xyz/learn/build/custom-erc20)
+- [Level 4: Time-Locked CrowdFund](https://kovexi.xyz/learn/build/crowdfund)
+- [Level 5: MultiSig Wallet](https://kovexi.xyz/learn/build/multisig-wallet)
+- [Level 6: Constant-Product MiniAMM](https://kovexi.xyz/learn/build/mini-amm)
+- [Level 7: Testnet & Mainnet Production Playbook](https://kovexi.xyz/learn/build/deployment-playbook)
+
+## Stream 3 — Real-World Protocol X-Rays
+- [All Protocol Deconstructions](https://kovexi.xyz/learn/deconstruct)
+- [WETH9](https://kovexi.xyz/learn/deconstruct/weth9)
+- [OpenZeppelin Core & ReentrancyGuard](https://kovexi.xyz/learn/deconstruct/openzeppelin-core)
+- [Uniswap V2 Pair](https://kovexi.xyz/learn/deconstruct/uniswap-v2)
+- [Safe Multisig](https://kovexi.xyz/learn/deconstruct/safe-multisig)
+- [Aave V3 Flash Loan Pool](https://kovexi.xyz/learn/deconstruct/aave-v3)
+- [ERC-4626 Tokenized Vault](https://kovexi.xyz/learn/deconstruct/erc4626-vault)
+
+## Policies & Security
+- [Terms & Conditions](https://kovexi.xyz/terms): Educational use disclaimer, non-custodial wallets, donation terms.
+- [Privacy Policy](https://kovexi.xyz/privacy): Data minimization, zero-wallet leaderboard architecture, self-service deletion.
+- [Source Repository](https://github.com/markeyev/kovexi)

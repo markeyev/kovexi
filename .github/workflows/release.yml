@@ -1,0 +1,280 @@
+name: Release & Sync Platform State
+
+on:
+  push:
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+*"
+
+permissions:
+  contents: write
+  id-token: write
+  attestations: write
+  packages: read
+
+jobs:
+  verify-main:
+    name: Verify Release From Main
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+      - name: Assert tagged commit is on origin/main
+        run: |
+          git fetch origin main
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::Tag $GITHUB_REF_NAME ($GITHUB_SHA) is NOT an ancestor of origin/main. Releases are only permitted from main."
+            exit 1
+          fi
+          echo "Verified: $GITHUB_REF_NAME ($GITHUB_SHA) is on origin/main."
+
+  quality-gates:
+    name: Release Quality Gates
+    needs: verify-main
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+          cache: "npm"
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm audit --omit=dev --audit-level=high
+      - run: npm run test:unit
+      - name: Firestore rules emulator suite
+        run: npx -y firebase-tools@latest emulators:exec --only firestore --project kovexi-rules-test "npm run test:rules"
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+
+  build-and-scan-image:
+    name: Build, Scan & Attest Container Image
+    needs: quality-gates
+    runs-on: ubuntu-latest
+    outputs:
+      image_digest: ${{ steps.set_meta.outputs.image_digest }}
+      deployed_at: ${{ steps.set_meta.outputs.deployed_at }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Authenticate to GCP via Workload Identity (OIDC)
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_WIF_SERVICE_ACCOUNT }}
+          export_environment_variables: true
+
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+
+      - name: Configure Artifact Registry Docker auth
+        run: gcloud auth configure-docker ${{ vars.GCP_REGION }}-docker.pkg.dev --quiet
+
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+
+      - name: Set build metadata
+        id: build_meta
+        run: |
+          DEPLOYED_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          IMAGE_BASE="${{ vars.GCP_REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/kovexi/app"
+          echo "deployed_at=$DEPLOYED_AT" >> "$GITHUB_OUTPUT"
+          echo "image_base=$IMAGE_BASE" >> "$GITHUB_OUTPUT"
+
+      - name: Build & Push Production Image Once
+        id: build_push
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: .
+          push: true
+          tags: |
+            ${{ steps.build_meta.outputs.image_base }}:${{ github.ref_name }}
+            ${{ steps.build_meta.outputs.image_base }}:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          build-args: |
+            NEXT_PUBLIC_APP_VERSION=${{ github.ref_name }}
+            NEXT_PUBLIC_GIT_SHA=${{ github.sha }}
+            NEXT_PUBLIC_DEPLOYED_AT=${{ steps.build_meta.outputs.deployed_at }}
+            NEXT_PUBLIC_DONATION_WALLET_ADDRESS=${{ vars.NEXT_PUBLIC_DONATION_WALLET_ADDRESS }}
+            NEXT_PUBLIC_FIREBASE_API_KEY=${{ vars.NEXT_PUBLIC_FIREBASE_API_KEY }}
+            NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN=${{ vars.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN }}
+            NEXT_PUBLIC_FIREBASE_PROJECT_ID=${{ vars.NEXT_PUBLIC_FIREBASE_PROJECT_ID }}
+            NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET=${{ vars.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET }}
+            NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID=${{ vars.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID }}
+            NEXT_PUBLIC_FIREBASE_APP_ID=${{ vars.NEXT_PUBLIC_FIREBASE_APP_ID }}
+            NEXT_PUBLIC_GA_MEASUREMENT_ID=${{ vars.NEXT_PUBLIC_GA_MEASUREMENT_ID }}
+
+      - name: Compute immutable digest reference
+        id: set_meta
+        run: |
+          IMAGE_DIGEST="${{ steps.build_meta.outputs.image_base }}@${{ steps.build_push.outputs.digest }}"
+          echo "image_digest=$IMAGE_DIGEST" >> "$GITHUB_OUTPUT"
+          echo "deployed_at=${{ steps.build_meta.outputs.deployed_at }}" >> "$GITHUB_OUTPUT"
+
+      - name: Mint short-lived registry token for Trivy
+        run: |
+          TOKEN=$(gcloud auth print-access-token)
+          echo "::add-mask::$TOKEN"
+          echo "TRIVY_USERNAME=oauth2accesstoken" >> "$GITHUB_ENV"
+          echo "TRIVY_PASSWORD=$TOKEN" >> "$GITHUB_ENV"
+
+      - name: Trivy scan pushed digest (HIGH/CRITICAL)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ${{ steps.set_meta.outputs.image_digest }}
+          format: table
+          exit-code: "1"
+          ignore-unfixed: true
+          severity: CRITICAL,HIGH
+
+      - name: Generate SLSA Build Provenance Attestation
+        if: github.event.repository.private == false
+        uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2
+        with:
+          subject-name: ${{ steps.build_meta.outputs.image_base }}
+          subject-digest: ${{ steps.build_push.outputs.digest }}
+          push-to-registry: true
+
+  canary-deploy-and-verify:
+    name: Canary Deploy, Promote & Sync Platform State
+    needs: build-and-scan-image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Authenticate to GCP via Workload Identity (OIDC)
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_WIF_SERVICE_ACCOUNT }}
+          export_environment_variables: true
+
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+
+      - name: Capture active production Cloud Run revision
+        id: prev
+        run: |
+          PREV_REV=$(gcloud run services describe kovexi \
+            --region "${{ vars.GCP_REGION }}" \
+            --project "${{ vars.GCP_PROJECT_ID }}" \
+            --format='value(status.traffic[0].revisionName)' 2>/dev/null || echo "")
+          echo "PREV_REVISION=$PREV_REV" >> "$GITHUB_ENV"
+          echo "Previous serving revision: ${PREV_REV:-none}"
+
+      - name: Deploy Canary Revision (--no-traffic)
+        id: canary
+        run: |
+          TAG_SLUG="canary-$(echo "${{ github.ref_name }}" | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9-]/-/g')"
+          gcloud run deploy kovexi \
+            --image "${{ needs.build-and-scan-image.outputs.image_digest }}" \
+            --region "${{ vars.GCP_REGION }}" \
+            --project "${{ vars.GCP_PROJECT_ID }}" \
+            --service-account "kovexi-runtime@${{ vars.GCP_PROJECT_ID }}.iam.gserviceaccount.com" \
+            --platform managed \
+            --allow-unauthenticated \
+            --port 8080 \
+            --cpu 1 \
+            --memory 1Gi \
+            --min-instances 0 \
+            --max-instances 5 \
+            --no-traffic \
+            --tag "$TAG_SLUG" \
+            --set-env-vars "NEXT_PUBLIC_APP_VERSION=${{ github.ref_name }},NEXT_PUBLIC_GIT_SHA=${{ github.sha }},NEXT_PUBLIC_DEPLOYED_AT=${{ needs.build-and-scan-image.outputs.deployed_at }},NEXT_PUBLIC_DONATION_WALLET_ADDRESS=${{ vars.NEXT_PUBLIC_DONATION_WALLET_ADDRESS }},NEXT_PUBLIC_FIREBASE_API_KEY=${{ vars.NEXT_PUBLIC_FIREBASE_API_KEY }},NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN=${{ vars.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN }},NEXT_PUBLIC_FIREBASE_PROJECT_ID=${{ vars.NEXT_PUBLIC_FIREBASE_PROJECT_ID }},NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET=${{ vars.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET }},NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID=${{ vars.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID }},NEXT_PUBLIC_FIREBASE_APP_ID=${{ vars.NEXT_PUBLIC_FIREBASE_APP_ID }},NEXT_PUBLIC_GA_MEASUREMENT_ID=${{ vars.NEXT_PUBLIC_GA_MEASUREMENT_ID }}" \
+            --quiet
+
+          META=$(gcloud run services describe kovexi \
+            --region "${{ vars.GCP_REGION }}" \
+            --project "${{ vars.GCP_PROJECT_ID }}" \
+            --format=json | node -e "
+              const s = JSON.parse(require('fs').readFileSync(0,'utf8'));
+              const rev = s.status?.latestCreatedRevisionName || '';
+              const tr = (s.status?.traffic || []).find(t => t.tag === process.argv[1]);
+              console.log(JSON.stringify({ rev, url: tr?.url || '' }));
+            " "$TAG_SLUG")
+          NEW_REV=$(echo "$META" | node -e "console.log(JSON.parse(require('fs').readFileSync(0,'utf8')).rev)")
+          CANARY_URL=$(echo "$META" | node -e "console.log(JSON.parse(require('fs').readFileSync(0,'utf8')).url)")
+          echo "new_revision=$NEW_REV" >> "$GITHUB_OUTPUT"
+          echo "canary_url=$CANARY_URL" >> "$GITHUB_OUTPUT"
+          echo "Deployed Canary $NEW_REV at $CANARY_URL"
+
+      - name: Verify Canary Revision (HTTP, Security Headers & Full E2E)
+        run: |
+          node scripts/verify-deployed.mjs \
+            --url "${{ steps.canary.outputs.canary_url }}" \
+            --expected-version "${{ github.ref_name }}" \
+            --require-configured \
+            --skip-platform-state
+
+      - name: Deploy Firestore Rules & Indexes
+        run: |
+          npx -y firebase-tools@latest deploy \
+            --only firestore \
+            --project "${{ vars.GCP_PROJECT_ID }}" \
+            --non-interactive
+
+      - name: Shift 100% Production Traffic to Verified Revision
+        run: |
+          echo "TRAFFIC_SHIFTED=true" >> "$GITHUB_ENV"
+          gcloud run services update-traffic kovexi \
+            --region "${{ vars.GCP_REGION }}" \
+            --project "${{ vars.GCP_PROJECT_ID }}" \
+            --to-revisions="${{ steps.canary.outputs.new_revision }}=100" \
+            --quiet
+
+      - name: Deploy Firebase Hosting
+        run: |
+          npx -y firebase-tools@latest deploy \
+            --only hosting \
+            --project "${{ vars.GCP_PROJECT_ID }}" \
+            --non-interactive
+
+      - name: Sync Platform State Dynamically to Firestore
+        run: |
+          node scripts/sync-platform-state.mjs \
+            --version "${{ github.ref_name }}" \
+            --sha "${{ github.sha }}" \
+            --project "${{ vars.GCP_PROJECT_ID }}" \
+            --wallet "${{ vars.NEXT_PUBLIC_DONATION_WALLET_ADDRESS }}"
+
+      - name: Verify Live Firebase Hosting URL & Synced State
+        run: |
+          node scripts/verify-deployed.mjs \
+            --url "${{ vars.FIREBASE_HOSTING_URL }}" \
+            --expected-version "${{ github.ref_name }}" \
+            --require-configured
+
+      - name: Automatic Rollback on Live Cutover Failure
+        if: failure() && env.PREV_REVISION != '' && env.TRAFFIC_SHIFTED == 'true'
+        run: |
+          echo "::warning::Rolling back production Cloud Run traffic to ${PREV_REVISION}"
+          gcloud run services update-traffic kovexi \
+            --region "${{ vars.GCP_REGION }}" \
+            --project "${{ vars.GCP_PROJECT_ID }}" \
+            --to-revisions="${PREV_REVISION}=100" \
+            --quiet
+
+  publish-release:
+    name: Publish GitHub Release
+    needs: [build-and-scan-image, canary-deploy-and-verify]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${{ github.ref_name }}" \
+            --title "Kovexi ${{ github.ref_name }}" \
+            --generate-notes \
+            --notes "Live Deployment: ${{ vars.FIREBASE_HOSTING_URL }}
+          Immutable Image: \`${{ needs.build-and-scan-image.outputs.image_digest }}\`
+          Platform State Synced: \`_platform/release\` = \`${{ github.ref_name }}\`"

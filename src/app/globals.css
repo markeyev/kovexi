@@ -1,0 +1,92 @@
+@import "tailwindcss";
+
+:root {
+  /* Zone 1: Ethereum Yellow Paper Surfaces */
+  --paper-bg: #faf9f5;
+  --paper-card: #ffffff;
+  --paper-subtle: #f2f0e8;
+  --paper-border: #dcd8cc;
+  --paper-border-strong: #c2bcb0;
+
+  /* Ink Hierarchy */
+  --ink: #1a1a1d;
+  --ink-secondary: #48484f;
+  --ink-muted: #76767e;
+
+  /* Authentic Ethereum Accents */
+  --eth-blue: #627eea;
+  --eth-blue-ink: #3f56ba;
+  --eth-blue-soft: #eef1fd;
+  --eth-teal: #17827c;
+  --eth-teal-soft: #e6f5f4;
+  --eth-ochre: #a86d10;
+  --eth-ochre-soft: #fdf5e6;
+  --eth-crimson: #b83232;
+  --eth-crimson-soft: #fdecec;
+
+  /* Zone 2: Carbon Obsidian Workbench (Zero navy-slate tint) */
+  --workbench-bg: #141416;
+  --workbench-surface: #1b1b1f;
+  --workbench-border: #2c2c32;
+  --workbench-ink: #e4e4e7;
+  --workbench-muted: #9e9ea8;
+
+  --background: var(--paper-bg);
+  --foreground: var(--ink);
+}
+
+@theme inline {
+  --font-sans: var(--font-ibm-plex-sans), "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-ibm-plex-mono), "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-serif: var(--font-newsreader), "Newsreader", Georgia, Cambria, serif;
+}
+
+body {
+  background: var(--paper-bg);
+  color: var(--ink);
+  font-family: var(--font-ibm-plex-sans), "IBM Plex Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
+}
+
+code, pre, .font-mono {
+  font-family: var(--font-ibm-plex-mono), "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+.font-editorial {
+  font-family: var(--font-newsreader), "Newsreader", Georgia, Cambria, "Times New Roman", serif;
+  letter-spacing: -0.02em;
+}
+
+.bg-drafting-grid {
+  background-image:
+    linear-gradient(to right, rgba(220, 216, 204, 0.55) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(220, 216, 204, 0.55) 1px, transparent 1px);
+  background-size: 28px 28px;
+}
+
+/* Archival Paper Scrollbars */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+::-webkit-scrollbar-track {
+  background: #f2f0e8;
+}
+::-webkit-scrollbar-thumb {
+  background: #c8c2b4;
+  border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #a9a292;
+}
+
+/* Carbon Obsidian Scrollbars for IDE & Trace Wells */
+.workbench-scroll::-webkit-scrollbar-track {
+  background: #141416;
+}
+.workbench-scroll::-webkit-scrollbar-thumb {
+  background: #2c2c32;
+  border-radius: 3px;
+}
+.workbench-scroll::-webkit-scrollbar-thumb:hover {
+  background: #404049;
+}

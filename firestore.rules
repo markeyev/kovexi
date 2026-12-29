@@ -1,0 +1,197 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // This security rules file assumes the following data structures:
+    //
+    // Collection: users
+    // Document ID: {uid} (Firebase Auth UID, e.g. "wallet:0x...")
+    // Creation & Gamification Authority:
+    //   - Created and updated exclusively by Firebase Admin SDK
+    //     (SIWE /api/auth/verify, /api/progress/claim, /api/progress/event).
+    //   - Client reads own document; client updates ONLY `lastSession` & `updatedAt`.
+    // Server-Authoritative Fields (ZERO client writes permitted):
+    //   - uid: string (immutable, matches {uid})
+    //   - publicId: string (opaque random `pub_<hex>` identifier unrelated to wallet)
+    //   - leaderboardOptIn: bool (defaults to `false`; explicit opt-in required)
+    //   - walletAddress: string | null (immutable, empty or length 42)
+    //   - displayName: string (<= 40 chars)
+    //   - xp: int (>= 0)
+    //   - weeklyXp: int (>= 0)
+    //   - weeklyWindow: string | null (ISO UTC week `YYYY-Www`)
+    //   - level: int (>= 1)
+    //   - streakDays: int (>= 0)
+    //   - lastActiveDate: string | null (YYYY-MM-DD UTC)
+    //   - badges: list (size <= 100)
+    //   - awardedEvents: list (idempotency keys)
+    //   - completedTheoryLessons: list
+    //   - quizScores: map
+    //   - completedBuildLevels: list
+    //   - assistedBuildLevels: list
+    //   - completedDeconstructions: list
+    //   - mainnetChecklist: list
+    //   - testnetDeployments: list
+    //   - donations: list
+    // Client-Writable Resume Fields (owner update only):
+    //   - lastSession: map (<= 10 keys) | null
+    //   - updatedAt: int (>= 0, epoch ms)
+    //
+    // Subcollection: users/{uid}/submissions
+    // Document ID: {lessonId}
+    // Fields:
+    //   - lessonId: string (required, 1..100 chars)
+    //   - files: map (required, max 25 keys)
+    //   - activeFile: string (required, <= 120 chars)
+    //   - stepIndex: int (required, >= 0)
+    //   - passedTests: list (required, size <= 50)
+    //   - Additional metadata fields (e.g. lastPassedGas, updatedAt) up to 20 total keys
+    //
+    // Collection: leaderboard
+    // Document ID: {publicId} (opaque random ID, ZERO wallet addresses or PII)
+    // Access: Server-only reads and writes via Firebase Admin SDK (`/api/leaderboard` & `/api/progress/claim`). All client reads/writes denied.
+    // Fields:
+    //   - publicId: string
+    //   - displayName: string
+    //   - xp: int
+    //   - weeklyXp: int
+    //   - weeklyWindow: string | null
+    //   - level: int
+    //   - rankTitle: string
+    //   - badgeCount: int
+    //   - modulesCompleted: int
+    //   - updatedAt: timestamp | int
+    //
+    // Collection: _auth_nonces
+    // Document ID: {address}
+    // Access: Server-only SIWE nonces via Firebase Admin SDK (all client reads/writes denied)
+    //
+    // Collection: _platform
+    // Document ID: {docId} (e.g. "release")
+    // Access: Server-only platform state via Firebase Admin SDK (all client reads/writes denied)
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    // Check if the caller is authenticated
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Check if the authenticated caller owns the resource by path UID
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Validate required fields exist on the resulting document
+    function hasRequiredFields(data, fields) {
+      return data.keys().hasAll(fields);
+    }
+
+    // Validate a list type and enforce max item count
+    function isValidList(listData, maxSize) {
+      return listData is list && listData.size() <= maxSize;
+    }
+
+    // Validate a map type and enforce max key count
+    function isValidMap(mapData, maxKeys) {
+      return mapData is map && mapData.keys().size() <= maxKeys;
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    // Validate `lastSession` resume pointer map and bound known fields
+    function isValidLastSession(session) {
+      return isValidMap(session, 10) &&
+        (!('route' in session) || (session.route is string && session.route.size() <= 300)) &&
+        (!('stream' in session) || session.stream in ['theory', 'build', 'deconstruct', 'sandbox']) &&
+        (!('title' in session) || (session.title is string && session.title.size() <= 200)) &&
+        (!('moduleId' in session) || (session.moduleId is string && session.moduleId.size() <= 100)) &&
+        (!('lessonId' in session) || (session.lessonId is string && session.lessonId.size() <= 100)) &&
+        (!('stepIndex' in session) || (session.stepIndex is int && session.stepIndex >= 0)) &&
+        (!('activeFile' in session) || (session.activeFile is string && session.activeFile.size() <= 120)) &&
+        (!('updatedAt' in session) || (session.updatedAt is int && session.updatedAt >= 0));
+    }
+
+    // Validate client-side session resume update on `users/{uid}`
+    // Strictly restricts writes to ONLY `lastSession` and `updatedAt`
+    function isValidUserSessionUpdate(newData, oldData) {
+      return newData.diff(oldData).affectedKeys().hasOnly(['lastSession', 'updatedAt']) &&
+        'updatedAt' in newData &&
+        newData.updatedAt is int &&
+        newData.updatedAt >= 0 &&
+        'lastSession' in newData &&
+        (newData.lastSession == null || isValidLastSession(newData.lastSession));
+    }
+
+    // Validate per-lesson / sandbox multi-file submission on both create and update
+    function isValidSubmission(data) {
+      return hasRequiredFields(data, ['lessonId', 'files', 'activeFile', 'stepIndex', 'passedTests']) &&
+        data.keys().size() <= 20 &&
+        data.lessonId is string &&
+        data.lessonId.size() >= 1 &&
+        data.lessonId.size() <= 100 &&
+        isValidMap(data.files, 25) &&
+        data.activeFile is string &&
+        data.activeFile.size() <= 120 &&
+        data.stepIndex is int &&
+        data.stepIndex >= 0 &&
+        isValidList(data.passedTests, 50) &&
+        (!('lastPassedGas' in data) || (data.lastPassedGas is int && data.lastPassedGas >= 0)) &&
+        (!('updatedAt' in data) || (data.updatedAt is int && data.updatedAt >= 0));
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // Server-authoritative user profile & gamification state;
+    // clients may only read their own doc and update session resume fields.
+    match /users/{uid} {
+      allow read: if isOwner(uid);
+      allow create, delete: if false;
+      allow update: if isOwner(uid) &&
+        isValidUserSessionUpdate(request.resource.data, resource.data);
+
+      // Per-lesson / sandbox multi-file Solidity code drafts and test snapshots
+      match /submissions/{lessonId} {
+        allow read: if isOwner(uid);
+        allow create, update: if isOwner(uid) &&
+          isValidSubmission(request.resource.data);
+        allow delete: if isOwner(uid);
+      }
+    }
+
+    // Server-only privacy-first leaderboard projection; all reads go through
+    // cached `GET /api/leaderboard` and all writes through Admin SDK so direct
+    // client scraping and spoofing are completely denied.
+    match /leaderboard/{publicId} {
+      allow read: if false;
+      allow write: if false;
+    }
+
+    // Server-only SIWE nonces written & consumed exclusively via Firebase Admin SDK
+    match /_auth_nonces/{address} {
+      allow read, write: if false;
+    }
+
+    // Server-only platform release & configuration state via Firebase Admin SDK
+    match /_platform/{docId} {
+      allow read, write: if false;
+    }
+
+    // Catch-all default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

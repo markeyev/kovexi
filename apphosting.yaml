@@ -1,0 +1,13 @@
+# Firebase App Hosting configuration for Next.js SSR & API routes
+runConfig:
+  minInstances: 0
+  maxInstances: 10
+  concurrency: 80
+  cpu: 1
+  memoryMiB: 1024
+
+env:
+  - variable: NEXT_PUBLIC_APP_NAME
+    value: "Kovexi — Smart Contract Academy"
+  # Set NEXT_PUBLIC_DONATION_WALLET_ADDRESS and NEXT_PUBLIC_FIREBASE_* via
+  # Firebase Console or `firebase apphosting:secrets:set` before production deploy.
