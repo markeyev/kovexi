@@ -21,11 +21,11 @@ import { privateKeyToAccount } from "viem/accounts";
 const DEMO_KEYS: Array<{ label: string; key: `0x${string}` }> = [
   {
     label: "Demo Key #1",
-    key: "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80",
+    key: "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80", // gitleaks:allow
   },
   {
     label: "Demo Key #2",
-    key: "0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d",
+    key: "0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d", // gitleaks:allow
   },
 ];
 
