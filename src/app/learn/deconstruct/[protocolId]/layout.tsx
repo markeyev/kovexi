@@ -1,6 +1,12 @@
 import type { Metadata } from "next";
 import { PROTOCOL_DECONSTRUCTIONS } from "@/data/deconstruct/protocols";
-import { buildPageMetadata, canonicalUrl, SITE_NAME, SITE_URL } from "@/lib/seo";
+import {
+  buildPageMetadata,
+  canonicalUrl,
+  safeJsonLd,
+  SITE_NAME,
+  SITE_URL,
+} from "@/lib/seo";
 
 export async function generateMetadata({
   params,
@@ -56,7 +62,7 @@ export default async function DeconstructProtocolLayout({
       {jsonLd && (
         <script
           type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+          dangerouslySetInnerHTML={{ __html: safeJsonLd(jsonLd) }}
         />
       )}
       {children}

@@ -10,6 +10,7 @@
     "start": "next start",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
+    "security:guard": "node scripts/security-guard.mjs",
     "test": "vitest run",
     "test:unit": "vitest run",
     "test:rules": "vitest run --config vitest.rules.config.mts",

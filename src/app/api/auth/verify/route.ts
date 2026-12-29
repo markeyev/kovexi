@@ -11,6 +11,24 @@ import {
 } from "@/lib/gamification/engine";
 import { memoryNonceStore } from "../nonce/route";
 
+const ALLOWED_EXACT_HOSTS = new Set([
+  "kovexi.xyz",
+  "kovexi.web.app",
+  "kovexi.firebaseapp.com",
+  "localhost",
+  "127.0.0.1",
+]);
+
+function isAllowedHost(rawHost: string): boolean {
+  const host = rawHost.trim().toLowerCase().replace(/:\d+$/, "");
+  if (!host) return false;
+  if (ALLOWED_EXACT_HOSTS.has(host)) return true;
+  if (host.endsWith(".run.app") && /^[a-z0-9-]+\.a\.run\.app$/.test(host)) {
+    return true;
+  }
+  return false;
+}
+
 export async function POST(req: Request) {
   try {
     const body = (await req.json()) as {
@@ -72,6 +90,13 @@ export async function POST(req: Request) {
       req.headers.get("host") ||
       new URL(req.url).host;
 
+    if (!isAllowedHost(expectedHost)) {
+      return NextResponse.json(
+        { error: "Untrusted host header for SIWE verification." },
+        { status: 400 }
+      );
+    }
+
     const fieldCheck = validateSiweMessageFields({
       message,
       expectedAddress: checksummed,
@@ -99,10 +124,43 @@ export async function POST(req: Request) {
       );
     }
 
-    // Consume nonce to prevent replay
+    // Atomically verify & consume nonce to eliminate concurrent replay races
     if (admin) {
-      await admin.db.collection("_auth_nonces").doc(lower).delete();
+      const nonceRef = admin.db.collection("_auth_nonces").doc(lower);
+      const consumeResult = await admin.db.runTransaction(async (tx) => {
+        const snap = await tx.get(nonceRef);
+        if (!snap.exists) {
+          return { ok: false as const, error: "Invalid or already used nonce." };
+        }
+        const data = snap.data() as { nonce: string; expiresAtMs: number };
+        if (data.nonce !== msgNonce) {
+          return { ok: false as const, error: "Invalid or already used nonce." };
+        }
+        if (Date.now() > data.expiresAtMs) {
+          tx.delete(nonceRef);
+          return {
+            ok: false as const,
+            error: "Authentication nonce expired. Please retry.",
+          };
+        }
+        tx.delete(nonceRef);
+        return { ok: true as const };
+      });
+      if (!consumeResult.ok) {
+        return NextResponse.json(
+          { error: consumeResult.error },
+          { status: 401 }
+        );
+      }
     } else {
+      const latest = memoryNonceStore.get(lower);
+      if (!latest || latest.nonce !== msgNonce || Date.now() > latest.expiresAtMs) {
+        memoryNonceStore.delete(lower);
+        return NextResponse.json(
+          { error: "Invalid or already used nonce." },
+          { status: 401 }
+        );
+      }
       memoryNonceStore.delete(lower);
     }
 
