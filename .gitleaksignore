@@ -1,0 +1,3 @@
+# Well-known public Hardhat/Anvil educational test keys used in ECDSA visualizer (never hold real funds)
+8c1dad336c824ea56f03797e32edfd0782f576c2:src/components/theory/KeySignatureVisualizer.tsx:generic-api-key:24
+8c1dad336c824ea56f03797e32edfd0782f576c2:src/components/theory/KeySignatureVisualizer.tsx:generic-api-key:28
