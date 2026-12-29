@@ -533,4 +533,178 @@ test.describe("Kovexi Platform End-to-End", () => {
     const afterLen = (await ta.inputValue()).length;
     expect(afterLen).toBe(beforeLen + "uint256".length);
   });
+
+  test("Top navbar stays opaque, pinned, and pixel-identical while scrolling /learn/theory/evm-internals", async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      window.localStorage.setItem("kovexi:onboarding:v1", "done");
+      window.localStorage.setItem("kovexi:analytics-consent", "denied");
+    });
+
+    for (const vp of [
+      { width: 1280, height: 720 },
+      { width: 1024, height: 768 },
+    ]) {
+      await page.setViewportSize(vp);
+      await page.goto("/learn/theory/evm-internals");
+
+      await page.getByTestId("depth-mode-deep").click();
+      await expect(page.getByTestId("deep-dive-panel")).toBeVisible();
+
+      await page.evaluate(async () => {
+        await document.fonts.ready;
+        await new Promise((r) =>
+          requestAnimationFrame(() => requestAnimationFrame(r))
+        );
+      });
+
+      const styleCheck = await page.evaluate(() => {
+        const header = document.querySelector("header")!;
+        const cs = getComputedStyle(header);
+        const subNav = header.querySelector(".overflow-x-auto");
+        const subNavRect = subNav ? subNav.getBoundingClientRect() : null;
+        const subNavBg =
+          subNav && subNavRect && subNavRect.height > 0
+            ? getComputedStyle(subNav).backgroundColor
+            : null;
+        return {
+          bg: cs.backgroundColor,
+          backdropFilter: cs.backdropFilter,
+          webkitBackdropFilter: cs.getPropertyValue("-webkit-backdrop-filter"),
+          subNavBg,
+        };
+      });
+
+      expect(styleCheck.bg, `Header bg at ${vp.width}x${vp.height}`).toBe(
+        "rgb(250, 249, 245)"
+      );
+      expect(
+        styleCheck.backdropFilter,
+        `Header backdropFilter at ${vp.width}x${vp.height}`
+      ).toBe("none");
+      expect(
+        styleCheck.webkitBackdropFilter === "none" ||
+          styleCheck.webkitBackdropFilter === "",
+        `Header -webkit-backdrop-filter at ${vp.width}x${vp.height}: ${styleCheck.webkitBackdropFilter}`
+      ).toBe(true);
+      if (styleCheck.subNavBg !== null) {
+        expect(
+          styleCheck.subNavBg,
+          `Tablet sub-nav bg at ${vp.width}x${vp.height}`
+        ).toBe("rgb(242, 240, 232)");
+      }
+
+      const { maxScroll, targets } = await page.evaluate(() => {
+        const max = Math.max(
+          0,
+          document.documentElement.scrollHeight - window.innerHeight
+        );
+        const raw: number[] = [
+          Math.round(max * 0.2),
+          Math.round(max * 0.4),
+          Math.round(max * 0.6),
+          Math.round(max * 0.8),
+          max,
+        ];
+
+        const darkEls = new Set<Element>();
+        for (const id of ["deep-dive-trace", "deep-dive-lab"]) {
+          const el = document.getElementById(id);
+          if (el) darkEls.add(el);
+        }
+        for (const div of Array.from(document.querySelectorAll("div"))) {
+          if (getComputedStyle(div).backgroundColor === "rgb(20, 20, 22)") {
+            darkEls.add(div);
+          }
+        }
+        for (const el of darkEls) {
+          const top = Math.round(
+            el.getBoundingClientRect().top + window.scrollY
+          );
+          raw.push(top);
+        }
+
+        const uniqueClamped = Array.from(
+          new Set(
+            raw
+              .map((y) => Math.max(0, Math.min(max, y)))
+              .filter((y) => y > 0)
+          )
+        ).sort((a, b) => a - b);
+
+        return { maxScroll: max, targets: uniqueClamped };
+      });
+
+      expect(maxScroll).toBeGreaterThan(1000);
+      expect(targets.length).toBeGreaterThan(0);
+
+      await page.evaluate(async () => {
+        window.scrollTo({ top: 0, behavior: "instant" });
+        await new Promise((r) =>
+          requestAnimationFrame(() => requestAnimationFrame(r))
+        );
+      });
+
+      const baselineRect = await page.evaluate(() => {
+        const r = document.querySelector("header")!.getBoundingClientRect();
+        return { top: r.top, width: r.width, height: r.height };
+      });
+      expect(Math.round(baselineRect.top)).toBe(0);
+      expect(baselineRect.height).toBeGreaterThan(0);
+
+      const clip = {
+        x: 0,
+        y: 0,
+        width: Math.floor(baselineRect.width),
+        height: Math.floor(baselineRect.height),
+      };
+      const baselinePng = await page.screenshot({ clip });
+
+      for (const y of targets) {
+        const rect = await page.evaluate(async (scrollY) => {
+          window.scrollTo({ top: scrollY, behavior: "instant" });
+          await new Promise((r) =>
+            requestAnimationFrame(() => requestAnimationFrame(r))
+          );
+          const r = document.querySelector("header")!.getBoundingClientRect();
+          return { top: r.top, height: r.height };
+        }, y);
+
+        expect(
+          Math.abs(rect.top),
+          `Header shifted vertically at scrollY=${y} (${vp.width}x${vp.height})`
+        ).toBeLessThanOrEqual(1);
+        expect(
+          Math.abs(rect.height - baselineRect.height),
+          `Header height changed at scrollY=${y} (${vp.width}x${vp.height})`
+        ).toBeLessThanOrEqual(1);
+
+        const currentPng = await page.screenshot({ clip });
+        expect(
+          currentPng.equals(baselinePng),
+          `Navbar pixels changed at scrollY=${y} (${vp.width}x${vp.height})`
+        ).toBe(true);
+      }
+    }
+
+    // Also verify mobile bottom nav is opaque without backdrop-filter
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/learn/theory/evm-internals");
+    const mobileNavStyle = await page.evaluate(() => {
+      const nav = document.querySelector('[data-testid="mobile-bottom-nav"]')!;
+      const cs = getComputedStyle(nav);
+      return {
+        bg: cs.backgroundColor,
+        backdropFilter: cs.backdropFilter,
+        webkitBackdropFilter: cs.getPropertyValue("-webkit-backdrop-filter"),
+      };
+    });
+    expect(mobileNavStyle.bg).toBe("rgb(250, 249, 245)");
+    expect(mobileNavStyle.backdropFilter).toBe("none");
+    expect(
+      mobileNavStyle.webkitBackdropFilter === "none" ||
+        mobileNavStyle.webkitBackdropFilter === ""
+    ).toBe(true);
+  });
 });

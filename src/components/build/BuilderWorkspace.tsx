@@ -549,7 +549,7 @@ export function BuilderWorkspace({ level }: { level: BuildLevel }) {
         ) : (
           <div className="space-y-3">
             {/* Tabbed Mobile/Tablet Builder Switcher (< 1280px) */}
-            <div className="sticky top-[56px] md:top-[96px] z-20 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#DCD8CC] bg-[#FAF9F5]/95 p-1.5 backdrop-blur-md">
+            <div className="sticky top-[56px] md:top-[96px] z-20 isolate flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#DCD8CC] bg-[#FAF9F5] p-1.5">
               <div
                 data-testid="builder-mobile-tabs"
                 className="flex flex-1 items-center gap-1 min-w-0"
