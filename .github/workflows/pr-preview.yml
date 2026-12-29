@@ -47,13 +47,19 @@ jobs:
       - name: Deploy Firebase Hosting Preview Channel (7d expiry)
         id: preview
         run: |
+          set +e
           OUT=$(npx -y firebase-tools@latest hosting:channel:deploy "pr-${{ github.event.pull_request.number }}" \
             --expires 7d \
-            --only hosting \
             --project "${{ vars.GCP_PROJECT_ID }}" \
             --json \
             --non-interactive)
-          URL=$(echo "$OUT" | node -e "const d=JSON.parse(require('fs').readFileSync(0,'utf8')); console.log(d.result?.hosting?.url || '')")
+          STATUS=$?
+          set -e
+          if [ "$STATUS" -ne 0 ]; then
+            echo "$OUT"
+            exit "$STATUS"
+          fi
+          URL=$(echo "$OUT" | node -e "const d=JSON.parse(require('fs').readFileSync(0,'utf8')); const first=Object.values(d.result||{})[0]; console.log(first?.url || '')")
           echo "preview_url=$URL" >> "$GITHUB_OUTPUT"
 
       - name: Post Preview URL on PR
