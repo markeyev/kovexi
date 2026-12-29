@@ -3,7 +3,7 @@
 SHELL := /bin/zsh
 URL ?= http://127.0.0.1:3000
 
-.PHONY: help install dev build start lint typecheck test test-unit test-e2e test-all emulators deploy-firestore sync-state verify-deployed clean
+.PHONY: help install dev build start lint typecheck security-guard test test-unit test-e2e test-all emulators deploy-firestore sync-state verify-deployed clean
 
 help: ## Show available targets and descriptions
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## .*$$' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-18s\033[0m %s\n", $$1, $$2}'
@@ -27,6 +27,9 @@ lint: ## Run ESLint checks
 typecheck: ## Run TypeScript compiler type checking
 	npm run typecheck
 
+security-guard: ## Run static attack-surface & supply-chain security checks
+	npm run security:guard
+
 test: test-unit ## Alias for unit & integration tests
 
 test-unit: ## Run Vitest unit & Solidity/EVM integration tests
@@ -35,7 +38,7 @@ test-unit: ## Run Vitest unit & Solidity/EVM integration tests
 test-e2e: ## Run Playwright end-to-end tests against local server
 	npm run test:e2e
 
-test-all: lint typecheck test-unit build test-e2e ## Run full local verification suite
+test-all: security-guard lint typecheck test-unit build test-e2e ## Run full local verification suite
 
 emulators: ## Start Firebase Auth & Firestore local emulators
 	npx -y firebase-tools@latest emulators:start --only auth,firestore

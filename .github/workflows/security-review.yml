@@ -1,0 +1,88 @@
+name: Security Review & Risk Alerter
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: security-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  dependency-review:
+    name: Dependency Review
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check dependency vulnerabilities and licenses
+        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          fail-on-severity: moderate
+          deny-licenses: GPL-2.0, GPL-3.0, AGPL-3.0
+
+  high-risk-alerter:
+    name: High-Risk Change Detector
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - name: Inspect changed files for security-sensitive paths
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+        run: |
+          export CHANGED="$(gh api "repos/${REPO}/pulls/${PR_NUMBER}/files?per_page=100" --jq '.[].filename')"
+          node -e '
+            const { execFileSync } = require("node:child_process");
+            const files = (process.env.CHANGED || "").split(/\r?\n/).filter(Boolean);
+            const patterns = [
+              { label: "CI / Supply-Chain Workflows", test: (f) => f.startsWith(".github/workflows/") },
+              { label: "Firestore Rules / Firebase Hosting", test: (f) => f === "firestore.rules" || f === "firestore.indexes.json" || f === "firebase.json" },
+              { label: "HTTP Security Headers / CSP", test: (f) => f === "next.config.ts" },
+              { label: "Container Image", test: (f) => f === "Dockerfile" },
+              { label: "Donation / Wallet Transfer Flow", test: (f) => f === "src/components/donate/DonateModal.tsx" || f === "src/context/PlatformContext.tsx" },
+              { label: "API Endpoints", test: (f) => f.startsWith("src/app/api/") },
+              { label: "Auth / SIWE / Progress Verification", test: (f) => f.startsWith("src/lib/auth/") || f.startsWith("src/lib/progress/") },
+              { label: "Dependencies / Scripts", test: (f) => f === "package.json" || f.startsWith("scripts/") },
+            ];
+            const hits = [];
+            for (const f of files) {
+              const matched = patterns.filter((p) => p.test(f)).map((p) => p.label);
+              if (matched.length > 0) hits.push({ file: f, areas: matched });
+            }
+            if (hits.length === 0) {
+              console.log("No high-risk security files touched.");
+              process.exit(0);
+            }
+            const marker = "<!-- kovexi-security-alert -->";
+            const lines = [
+              marker,
+              "### ⚠️ Security-Sensitive Changes Detected",
+              "This PR modifies high-risk attack surfaces. Please inspect carefully before squash-merging:",
+              "",
+              ...hits.map((h) => `- \`${h.file}\` — *${h.areas.join(", ")}*`),
+              "",
+              "**Reviewer Checklist:**",
+              "- [ ] No unexpected wallet signing, transaction targets, or hardcoded `0x` addresses",
+              "- [ ] No weakened CSP directives, Firestore rules, or auth/nonce checks",
+              "- [ ] All GitHub Actions remain pinned to 40-char commit SHAs with minimal permissions",
+            ];
+            const body = lines.join("\n");
+            const repo = process.env.REPO;
+            const prNum = process.env.PR_NUMBER;
+            const existing = JSON.parse(
+              execFileSync("gh", ["api", `repos/${repo}/issues/${prNum}/comments`], { encoding: "utf8" })
+            ).find((c) => (c.body || "").includes(marker));
+            if (existing) {
+              execFileSync("gh", ["api", "-X", "PATCH", `repos/${repo}/issues/comments/${existing.id}`, "--input", "-"], {
+                input: JSON.stringify({ body }),
+                stdio: "inherit",
+              });
+            } else {
+              execFileSync("gh", ["pr", "comment", prNum, "-R", repo, "--body", body], { stdio: "inherit" });
+            }
+          '

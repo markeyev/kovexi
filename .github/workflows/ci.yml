@@ -24,6 +24,7 @@ jobs:
           node-version: "22"
           cache: "npm"
       - run: npm ci
+      - run: npm run security:guard
       - run: npm run lint
       - run: npm run typecheck
       - name: Strict production dependency audit

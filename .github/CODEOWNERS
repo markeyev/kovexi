@@ -1,1 +1,16 @@
-* @markeyev
+# High-risk attack surfaces & supply-chain configuration — require owner review
+/.github/                  @markeyev
+/firestore.rules           @markeyev
+/firestore.indexes.json    @markeyev
+/firebase.json             @markeyev
+/next.config.ts            @markeyev
+/Dockerfile                @markeyev
+/package.json              @markeyev
+/package-lock.json         @markeyev
+/scripts/                  @markeyev
+/src/app/api/              @markeyev
+/src/lib/auth/             @markeyev
+/src/lib/firebase/         @markeyev
+/src/lib/progress/         @markeyev
+/src/components/donate/    @markeyev
+/src/components/sandbox/   @markeyev

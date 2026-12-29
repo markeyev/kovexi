@@ -12,6 +12,7 @@ import { OnboardingModal } from "@/components/layout/OnboardingModal";
 import { PwaRegistrar } from "@/components/layout/PwaRegistrar";
 import { PlatformProvider } from "@/context/PlatformContext";
 import {
+  safeJsonLd,
   SITE_DESCRIPTION,
   SITE_KEYWORDS,
   SITE_NAME,
@@ -125,7 +126,7 @@ export default function RootLayout({
       <body className="min-h-full flex flex-col bg-[#FAF9F5] text-[#1A1A1D] pb-20 md:pb-0 selection:bg-[#EEF1FD] selection:text-[#1A1A1D]">
         <script
           type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(ROOT_JSON_LD) }}
+          dangerouslySetInnerHTML={{ __html: safeJsonLd(ROOT_JSON_LD) }}
         />
         <PlatformProvider>
           <Navbar />
