@@ -16,6 +16,13 @@ jobs:
     name: Verify Release From Main
     runs-on: ubuntu-latest
     steps:
+      - name: Assert release tag was pushed by repository owner
+        run: |
+          if [ "${{ github.actor }}" != "${{ github.repository_owner }}" ]; then
+            echo "::error::Release tag $GITHUB_REF_NAME was pushed by '${{ github.actor }}', but only repository owner '${{ github.repository_owner }}' may deploy production."
+            exit 1
+          fi
+          echo "Verified: tag pushed by repository owner (${{ github.actor }})."
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
