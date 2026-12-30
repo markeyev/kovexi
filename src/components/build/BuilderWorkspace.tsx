@@ -19,6 +19,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { MobileMicroCoder } from "@/components/build/MobileMicroCoder";
+import { ShareAchievementBar } from "@/components/build/ShareAchievementBar";
 import { SandboxWorkspace } from "@/components/sandbox/SandboxWorkspace";
 import { SolidityEditor } from "@/components/sandbox/SolidityEditor";
 import { RichText } from "@/components/ui/RichText";
@@ -509,6 +510,11 @@ export function BuilderWorkspace({ level }: { level: BuildLevel }) {
                           : "Next: Level 7 Testnet & Mainnet Playbook"}
                         <ArrowRight className="h-3.5 w-3.5" />
                       </Link>
+                      <ShareAchievementBar
+                        levelNumber={level.number}
+                        levelTitle={level.title}
+                        levelId={level.id}
+                      />
                     </div>
                   )}
                 </div>

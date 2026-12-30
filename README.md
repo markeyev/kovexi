@@ -2,6 +2,8 @@
 
 **Live Platform: [https://kovexi.xyz](https://kovexi.xyz)**
 
+![Kovexi Smart Contract Academy](./docs/assets/kovexi-preview.png)
+
 An interactive Ethereum / EVM & Solidity (`^0.8.28`) learning platform built with **Next.js (App Router)**, **Firebase Hosting + Cloud Run + Cloud Firestore**, **optional SIWE Wallet Authentication**, and a **100% in-browser Solidity compiler + Cancun EVM sandbox**.
 
 > **Zero setup & zero wallet required to learn.** Guest mode runs entirely in your browser's local storage. Wallet sign-in is strictly optional for cross-device cloud sync.
@@ -30,7 +32,10 @@ An interactive Ethereum / EVM & Solidity (`^0.8.28`) learning platform built wit
    - **Zero-Wallet Public Leaderboard**: Opt-in (OFF by default), keyed by opaque `pub_*` IDs and pseudonymous handles — zero `0x` wallet addresses returned by public APIs.
    - **Optional SIWE Cloud Sync** (`/api/auth/nonce`, `/api/auth/verify`): EIP-4361 signature minted into Firebase Custom Auth Tokens; low-cost Firestore schema (`users/{uid}`, `users/{uid}/submissions/{lessonId}`, server-only `leaderboard/{publicId}`).
    - **Data Portability & Erasure**: Export/import JSON workspaces & EAS-compatible payloads, one-click **Delete My Data** (`/profile`), explicit `/terms` & `/privacy` monographs, and opt-in GA4 Consent Mode v2 (advertising signals permanently denied).
-6. **Gamification & Voluntary Support**:
+6. **9 Standalone EVM & Solidity Developer Tools (`/tools`)**:
+   - Search-friendly, zero-signup client-side utilities: **EVM Storage Slot Packer**, **ABI Calldata Encoder**, **ECDSA `ecrecover` Lab**, **EIP-1559 Gas Calculator**, **Reentrancy Simulator**, **ERC-1967 Proxy Collision Inspector**, **Calldata vs Memory Visualizer**, **Tx & L2 Lifecycle**, and **ERC-4626 Vault Share & Inflation Attack Calculator**.
+   - Built-in privacy-safe **Share on X / Farcaster / Copy** buttons on tools and completed build levels (zero wallet addresses exposed).
+7. **Gamification & Voluntary Support**:
    - XP, 7 developer rank tiers, UTC daily streaks, **18 unlockable badges**, `/leaderboard`, `/profile`, and a voluntary **ETH Donation Modal** (test on Sepolia first; zero paywalled content).
 
 ---
