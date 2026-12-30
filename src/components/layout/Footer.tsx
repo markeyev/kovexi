@@ -26,6 +26,9 @@ export function Footer() {
           >
             Testnet &amp; Mainnet Guide
           </Link>
+          <Link href="/tools" className="hover:text-[#1A1A1D] transition">
+            EVM Tools
+          </Link>
           <Link href="/sandbox" className="hover:text-[#1A1A1D] transition">
             Sandbox
           </Link>

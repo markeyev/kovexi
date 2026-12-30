@@ -10,18 +10,20 @@ import {
   Microscope,
   Search,
   Trophy,
+  Wrench,
   X,
 } from "lucide-react";
 import { openOnboardingTutorial } from "@/components/layout/OnboardingModal";
 import { BUILD_LEVELS } from "@/data/build/levels";
 import { PROTOCOL_DECONSTRUCTIONS } from "@/data/deconstruct/protocols";
 import { THEORY_MODULES } from "@/data/theory/modules";
+import { EVM_TOOLS } from "@/data/tools/catalog";
 
 interface SearchItem {
   id: string;
   title: string;
   subtitle: string;
-  category: "Theory" | "Glossary" | "Builder" | "Deconstruct" | "Platform";
+  category: "Theory" | "Glossary" | "Builder" | "Deconstruct" | "Tools" | "Platform";
   href: string;
   action?: () => void;
 }
@@ -35,6 +37,13 @@ export function CommandPalette() {
 
   const items = useMemo<SearchItem[]>(() => {
     const list: SearchItem[] = [
+      {
+        id: "nav-tools",
+        title: "EVM Developer Tools",
+        subtitle: "9 standalone calculators, encoders & exploit simulators",
+        category: "Tools",
+        href: "/tools",
+      },
       {
         id: "nav-sandbox",
         title: "Open Sandbox IDE",
@@ -136,6 +145,16 @@ export function CommandPalette() {
       });
     }
 
+    for (const tool of EVM_TOOLS) {
+      list.push({
+        id: `tool-${tool.id}`,
+        title: tool.title,
+        subtitle: tool.description,
+        category: "Tools",
+        href: `/tools/${tool.id}`,
+      });
+    }
+
     return list;
   }, []);
 
@@ -208,6 +227,8 @@ export function CommandPalette() {
         return <Code2 className="h-4 w-4 text-[#17827C] shrink-0" />;
       case "Deconstruct":
         return <Microscope className="h-4 w-4 text-[#A86D10] shrink-0" />;
+      case "Tools":
+        return <Wrench className="h-4 w-4 text-[#3F56BA] shrink-0" />;
       default:
         return itIconForPlatform();
     }

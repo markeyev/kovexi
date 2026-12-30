@@ -707,4 +707,31 @@ test.describe("Kovexi Platform End-to-End", () => {
         mobileNavStyle.webkitBackdropFilter === ""
     ).toBe(true);
   });
+
+  test("Standalone SEO /tools hub and Storage Slot Packer render cleanly", async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on("pageerror", (err) => errors.push(err.message));
+
+    await page.addInitScript(() => {
+      window.localStorage.setItem("kovexi:onboarding:v1", "done");
+      window.localStorage.setItem("kovexi:analytics-consent", "denied");
+    });
+
+    await page.goto("/tools");
+    await expect(
+      page.getByRole("heading", { name: /Free EVM & Solidity Developer Tools/i })
+    ).toBeVisible();
+    await expect(page.locator('[data-testid^="tool-card-"]')).toHaveCount(9);
+
+    await page.getByTestId("tool-card-evm-storage-packer").click();
+    await expect(page).toHaveURL(/\/tools\/evm-storage-packer$/);
+    await expect(page.getByTestId("tool-widget-evm-storage-packer")).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: /EVM Storage Slot Packing Calculator/i })
+    ).toBeVisible();
+    await expect(page.getByRole("link", { name: /Share on X/i })).toBeVisible();
+    expect(errors).toEqual([]);
+  });
 });
