@@ -1,7 +1,10 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { Layers } from "lucide-react";
+import { parseToolParams, syncToolParamsToUrl } from "@/lib/tools/urlState";
+
+const STORAGE_URL_DEFAULTS = { packed: "0" };
 
 interface FieldItem {
   id: string;
@@ -21,6 +24,22 @@ const DEFAULT_FIELDS: FieldItem[] = [
 
 export function StorageSlotVisualizer() {
   const [packedMode, setPackedMode] = useState(false);
+
+  useEffect(() => {
+    if (!window.location.pathname.startsWith("/tools/")) return;
+    const parsed = parseToolParams(window.location.search, STORAGE_URL_DEFAULTS);
+    if (parsed.packed === "1") {
+      const id = window.requestAnimationFrame(() => setPackedMode(true));
+      return () => window.cancelAnimationFrame(id);
+    }
+  }, []);
+
+  const updatePackedMode = (next: boolean) => {
+    setPackedMode(next);
+    if (window.location.pathname.startsWith("/tools/")) {
+      syncToolParamsToUrl({ packed: next ? "1" : "0" }, STORAGE_URL_DEFAULTS);
+    }
+  };
 
   const slots = useMemo(() => {
     const result: { index: number; items: FieldItem[]; usedBytes: number }[] = [];
@@ -74,7 +93,7 @@ export function StorageSlotVisualizer() {
         <div className="flex items-center gap-1.5">
           <button
             type="button"
-            onClick={() => setPackedMode(false)}
+            onClick={() => updatePackedMode(false)}
             className={`rounded-md border px-2.5 py-1 text-xs font-medium transition ${
               !packedMode
                 ? "border-[#B83232] bg-[#FDECEC] text-[#B83232]"
@@ -85,7 +104,7 @@ export function StorageSlotVisualizer() {
           </button>
           <button
             type="button"
-            onClick={() => setPackedMode(true)}
+            onClick={() => updatePackedMode(true)}
             data-testid="toggle-packed-btn"
             className={`rounded-md border px-2.5 py-1 text-xs font-medium transition ${
               packedMode

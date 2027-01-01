@@ -8,7 +8,7 @@ export default function ToolsHubPage() {
       <header className="space-y-3 border-b border-[#DCD8CC] pb-6">
         <div className="inline-flex items-center gap-1.5 rounded-full border border-[#DCD8CC] bg-[#EEF1FD] px-3 py-1 font-mono text-[11px] font-semibold text-[#3F56BA]">
           <Wrench className="h-3.5 w-3.5" />
-          9 Standalone Browser Utilities · Zero Signup
+          {EVM_TOOLS.length} Standalone Browser Utilities · Zero Signup · Shareable Links
         </div>
         <h1 className="font-serif text-3xl sm:text-4xl font-semibold tracking-tight text-[#1A1A1D]">
           Free EVM &amp; Solidity Developer Tools

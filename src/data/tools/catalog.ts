@@ -246,6 +246,106 @@ export const EVM_TOOLS: EvmToolDefinition[] = [
     relatedBuildId: "mini-amm",
     relatedProtocolId: "erc4626-vault",
   },
+  {
+    id: "keccak256-selector-lookup",
+    title: "Keccak-256 Hash & 4-Byte Function Selector Lookup",
+    shortTitle: "Keccak & Selector",
+    category: "Cryptography & ABI",
+    description:
+      "Compute Ethereum Keccak-256 hashes, 4-byte function selectors, and event topic0 digests from signatures, UTF-8 text, or hex bytes directly in-browser.",
+    ogDescription:
+      "Compute Ethereum Keccak-256 hashes, 4-byte selectors, and event topic0 digests live in-browser.",
+    keywords: [
+      "keccak256 calculator",
+      "4byte function selector",
+      "event topic0 hash",
+      "Solidity signature hash",
+      "Ethereum keccak online",
+    ],
+    highlights: [
+      "Ethereum uses original pre-FIPS Keccak-256, not NIST SHA3-256 — mixing them produces completely wrong selectors.",
+      "Canonical signatures strip function/event keywords, parameter names, and whitespace before hashing.",
+      "Events keep the full 32-byte digest as topic0 in receipt logs; function calls keep only the first 4 bytes.",
+    ],
+    relatedTheoryId: "ethereum-protocol-stack",
+    relatedBuildId: "custom-erc20",
+    relatedProtocolId: "uniswap-v2",
+  },
+  {
+    id: "create2-address-calculator",
+    title: "CREATE2 Deterministic Contract Address Calculator",
+    shortTitle: "CREATE2 Calculator",
+    category: "Protocol",
+    description:
+      "Predict deterministic CREATE2 (EIP-1014) smart contract addresses from deployer, salt, and init bytecode or code hash directly in your browser.",
+    ogDescription:
+      "Predict deterministic EIP-1014 CREATE2 contract addresses from deployer, salt, and init code.",
+    keywords: [
+      "CREATE2 address calculator",
+      "EIP-1014 deterministic deploy",
+      "keccak256 init code hash",
+      "counterfactual contract address",
+      "Solidity CREATE2 salt",
+    ],
+    highlights: [
+      "CREATE2 hashes 0xff || deployer (20B) || salt (32B) || keccak256(initCode) (32B) and takes the last 20 bytes.",
+      "Uniswap V2 Factory uses CREATE2 so routers can compute pair addresses mathematically with zero on-chain lookup.",
+      "Because address depends on initCode, constructor arguments change the derived contract address.",
+    ],
+    relatedTheoryId: "architecture-upgradeability",
+    relatedBuildId: "mini-amm",
+    relatedProtocolId: "uniswap-v2",
+  },
+  {
+    id: "eth-unit-converter",
+    title: "Wei, Gwei & ETH Unit Converter + Gas Estimator",
+    shortTitle: "ETH Unit Converter",
+    category: "EVM & Gas",
+    description:
+      "Convert Wei, Kwei, Mwei, Gwei, Szabo, Finney, and ETH with exact BigInt precision, plus estimate transaction gas costs in ETH, Gwei, and Wei live.",
+    ogDescription:
+      "Convert Wei, Gwei, and ETH with exact BigInt math and estimate transaction gas costs live.",
+    keywords: [
+      "wei to eth converter",
+      "gwei to eth calculator",
+      "Ethereum unit converter",
+      "Solidity ether denominations",
+      "gas cost estimator",
+    ],
+    highlights: [
+      "1 ETH equals 10^9 Gwei and 10^18 Wei — all conversions here use exact BigInt arithmetic with zero float drift.",
+      "Smart contracts always store and transfer native ETH denominated in Wei (the smallest indivisible integer unit).",
+      "Total execution cost equals gasUsed × effectiveGasPrice (converted from Gwei to ETH via 10^-9).",
+    ],
+    relatedTheoryId: "evm-internals",
+    relatedBuildId: "ether-vault",
+    relatedProtocolId: "weth9",
+  },
+  {
+    id: "revert-error-decoder",
+    title: "Solidity Revert Data & Custom Error Decoder",
+    shortTitle: "Revert Decoder",
+    category: "Security & DeFi",
+    description:
+      "Decode Solidity revert hex payloads, Error(string), Panic(uint256) codes, and custom errors from RPC or block explorer traces directly in-browser.",
+    ogDescription:
+      "Decode Solidity Error(string), Panic codes, and custom error hex payloads directly in-browser.",
+    keywords: [
+      "Solidity revert decoder",
+      "decode custom error hex",
+      "0x08c379a0 Error string",
+      "0x4e487b71 Panic code",
+      "Ethereum transaction revert",
+    ],
+    highlights: [
+      "require(..., 'msg') encodes Error(string) with selector 0x08c379a0; compiler checks encode Panic(uint256) with 0x4e487b71.",
+      "Panic code 0x11 signals checked arithmetic overflow/underflow, while 0x32 signals out-of-bounds array indexing.",
+      "Custom errors save deployment and runtime gas by returning a 4-byte selector plus ABI-encoded arguments.",
+    ],
+    relatedTheoryId: "security-auditing",
+    relatedBuildId: "counter",
+    relatedProtocolId: "openzeppelin-core",
+  },
 ];
 
 export function getEvmToolById(toolId: string): EvmToolDefinition | undefined {
