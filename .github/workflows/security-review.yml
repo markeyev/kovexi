@@ -80,7 +80,7 @@ jobs:
             if (existing) {
               execFileSync("gh", ["api", "-X", "PATCH", `repos/${repo}/issues/comments/${existing.id}`, "--input", "-"], {
                 input: JSON.stringify({ body }),
-                stdio: "inherit",
+                stdio: ["pipe", "inherit", "inherit"],
               });
             } else {
               execFileSync("gh", ["pr", "comment", prNum, "-R", repo, "--body", body], { stdio: "inherit" });

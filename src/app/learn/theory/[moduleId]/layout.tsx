@@ -1,5 +1,10 @@
 import type { Metadata } from "next";
+import { notFound } from "next/navigation";
 import { THEORY_MODULES } from "@/data/theory/modules";
+
+export function generateStaticParams() {
+  return THEORY_MODULES.map((m) => ({ moduleId: m.id }));
+}
 import {
   buildPageMetadata,
   canonicalUrl,
@@ -41,8 +46,8 @@ export default async function TheoryModuleLayout({
 }) {
   const { moduleId } = await params;
   const mod = THEORY_MODULES.find((m) => m.id === moduleId);
-  const jsonLd = mod
-    ? {
+  if (!mod) notFound();
+  const jsonLd = {
         "@context": "https://schema.org",
         "@type": "Course",
         name: `Module ${mod.number}: ${mod.title}`,
@@ -55,17 +60,14 @@ export default async function TheoryModuleLayout({
         },
         educationalLevel: mod.difficulty,
         isAccessibleForFree: true,
-      }
-    : null;
+      };
 
   return (
     <>
-      {jsonLd && (
-        <script
-          type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: safeJsonLd(jsonLd) }}
-        />
-      )}
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: safeJsonLd(jsonLd) }}
+      />
       {children}
     </>
   );

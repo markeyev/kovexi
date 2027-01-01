@@ -1,5 +1,10 @@
 import type { Metadata } from "next";
+import { notFound } from "next/navigation";
 import { PROTOCOL_DECONSTRUCTIONS } from "@/data/deconstruct/protocols";
+
+export function generateStaticParams() {
+  return PROTOCOL_DECONSTRUCTIONS.map((p) => ({ protocolId: p.id }));
+}
 import {
   buildPageMetadata,
   canonicalUrl,
@@ -41,8 +46,8 @@ export default async function DeconstructProtocolLayout({
 }) {
   const { protocolId } = await params;
   const proto = PROTOCOL_DECONSTRUCTIONS.find((p) => p.id === protocolId);
-  const jsonLd = proto
-    ? {
+  if (!proto) notFound();
+  const jsonLd = {
         "@context": "https://schema.org",
         "@type": "TechArticle",
         headline: `${proto.name} — Code X-Ray`,
@@ -54,17 +59,14 @@ export default async function DeconstructProtocolLayout({
           name: SITE_NAME,
           url: `${SITE_URL}/`,
         },
-      }
-    : null;
+      };
 
   return (
     <>
-      {jsonLd && (
-        <script
-          type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: safeJsonLd(jsonLd) }}
-        />
-      )}
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: safeJsonLd(jsonLd) }}
+      />
       {children}
     </>
   );

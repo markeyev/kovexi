@@ -263,6 +263,10 @@ jobs:
             --expected-version "${{ github.ref_name }}" \
             --require-configured
 
+      - name: Notify IndexNow of Updated Sitemap URLs
+        run: |
+          node scripts/ping-indexnow.mjs --url "${{ vars.FIREBASE_HOSTING_URL }}"
+
       - name: Automatic Rollback on Live Cutover Failure
         if: failure() && env.PREV_REVISION != '' && env.TRAFFIC_SHIFTED == 'true'
         run: |
