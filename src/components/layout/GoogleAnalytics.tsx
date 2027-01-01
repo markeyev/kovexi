@@ -177,7 +177,6 @@ gtag('config', ${JSON.stringify(GA_MEASUREMENT_ID)}, {
 
       {consent === "unset" && (
         <aside
-          role="dialog"
           aria-label="Analytics preference"
           data-testid="analytics-consent-banner"
           className="fixed bottom-20 md:bottom-4 right-4 z-40 w-[calc(100vw-2rem)] max-w-[300px] rounded-lg border border-[#DCD8CC] bg-[#FFFFFF]/95 p-3 shadow-sm backdrop-blur"

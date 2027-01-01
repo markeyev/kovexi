@@ -1,5 +1,10 @@
 import type { Metadata } from "next";
+import { notFound } from "next/navigation";
 import { BUILD_LEVELS } from "@/data/build/levels";
+
+export function generateStaticParams() {
+  return BUILD_LEVELS.map((l) => ({ levelId: l.id }));
+}
 import {
   buildPageMetadata,
   canonicalUrl,
@@ -41,6 +46,7 @@ export default async function BuildLevelLayout({
 }) {
   const { levelId } = await params;
   const lvl = BUILD_LEVELS.find((l) => l.id === levelId);
+  if (levelId !== "deployment-playbook" && !lvl) notFound();
   const jsonLd = lvl
     ? {
         "@context": "https://schema.org",

@@ -38,12 +38,15 @@ test.describe("Kovexi Platform End-to-End", () => {
     const sitemapRes = await request.get("/sitemap.xml");
     expect(sitemapRes.status()).toBe(200);
     const sitemapBody = await sitemapRes.text();
+    expect(sitemapBody).toContain("<loc>https://kovexi.xyz</loc>");
     expect(sitemapBody).toContain("https://kovexi.xyz/learn/theory/evm-internals");
     expect(sitemapBody).not.toContain("markeev.pl");
 
     const robotsRes = await request.get("/robots.txt");
     expect(robotsRes.status()).toBe(200);
-    expect(await robotsRes.text()).toContain("https://kovexi.xyz/sitemap.xml");
+    const robotsBody = await robotsRes.text();
+    expect(robotsBody).toContain("https://kovexi.xyz/sitemap.xml");
+    expect(robotsBody).toContain("/*?_rsc=");
 
     const llmsRes = await request.get("/llms.txt");
     expect(llmsRes.status()).toBe(200);
@@ -51,6 +54,17 @@ test.describe("Kovexi Platform End-to-End", () => {
     const ogRes = await request.get("/opengraph-image");
     expect(ogRes.status()).toBe(200);
     expect(ogRes.headers()["content-type"]).toContain("image/png");
+
+    // True HTTP 404 on nonexistent dynamic slugs (no soft-404s)
+    for (const missingPath of [
+      "/learn/build/nonexistent-level",
+      "/learn/theory/nonexistent-module",
+      "/learn/deconstruct/nonexistent-protocol",
+      "/tools/nonexistent-tool",
+    ]) {
+      const missingRes = await request.get(missingPath);
+      expect(missingRes.status(), `${missingPath} should return 404`).toBe(404);
+    }
   });
 
   test("Onboarding briefing auto-opens for new joiners, walks through all 4 steps, persists completion in cache, and reopens manually", async ({
