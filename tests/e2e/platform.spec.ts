@@ -737,7 +737,7 @@ test.describe("Kovexi Platform End-to-End", () => {
     await expect(
       page.getByRole("heading", { name: /Free EVM & Solidity Developer Tools/i })
     ).toBeVisible();
-    await expect(page.locator('[data-testid^="tool-card-"]')).toHaveCount(9);
+    await expect(page.locator('[data-testid^="tool-card-"]')).toHaveCount(13);
 
     await page.getByTestId("tool-card-evm-storage-packer").click();
     await expect(page).toHaveURL(/\/tools\/evm-storage-packer$/);
@@ -746,6 +746,24 @@ test.describe("Kovexi Platform End-to-End", () => {
       page.getByRole("heading", { name: /EVM Storage Slot Packing Calculator/i })
     ).toBeVisible();
     await expect(page.getByRole("link", { name: /Share on X/i })).toBeVisible();
+
+    // Shareable URL state: Storage Slot Packer ?packed=1
+    await page.goto("/tools/evm-storage-packer?packed=1");
+    await expect(page.getByTestId("slot-count")).toHaveText("3");
+    await expect(page.getByTestId("share-tool-copy-btn")).toContainText(
+      "Copy stateful link"
+    );
+
+    // New tool + shareable URL state: Keccak & 4-Byte Selector
+    await page.goto(
+      "/tools/keccak256-selector-lookup?mode=signature&input=approve(address,uint256)"
+    );
+    await expect(page.getByTestId("keccak-selector-output")).toHaveText(
+      "0x095ea7b3"
+    );
+    await expect(page.getByTestId("share-tool-copy-btn")).toContainText(
+      "Copy stateful link"
+    );
     expect(errors).toEqual([]);
   });
 });

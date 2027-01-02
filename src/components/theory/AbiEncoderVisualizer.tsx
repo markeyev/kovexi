@@ -1,8 +1,15 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { Binary } from "lucide-react";
 import { encodeFunctionData, parseAbi, toFunctionSelector, type Abi } from "viem";
+import { parseToolParams, syncToolParamsToUrl } from "@/lib/tools/urlState";
+
+const ABI_URL_DEFAULTS = {
+  fn: "transfer",
+  a0: "0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
+  a1: "100",
+};
 
 interface PresetFn {
   id: string;
@@ -52,12 +59,42 @@ export function AbiEncoderVisualizer() {
   const [presetId, setPresetId] = useState<string>("transfer");
   const [argValues, setArgValues] = useState<string[]>(PRESETS[0].defaultArgs);
 
+  useEffect(() => {
+    if (!window.location.pathname.startsWith("/tools/abi-calldata-encoder")) return;
+    const parsed = parseToolParams(window.location.search, ABI_URL_DEFAULTS);
+    const matched = PRESETS.find((p) => p.id === parsed.fn) ?? PRESETS[0];
+    const nextArgs = matched.defaultArgs.map((fallback, idx) => {
+      if (idx === 0 && parsed.a0 !== ABI_URL_DEFAULTS.a0) return parsed.a0;
+      if (idx === 1 && parsed.a1 !== ABI_URL_DEFAULTS.a1) return parsed.a1;
+      return fallback;
+    });
+    const hasCustom =
+      matched.id !== PRESETS[0].id ||
+      nextArgs.some((v, idx) => v !== PRESETS[0].defaultArgs[idx]);
+    if (hasCustom) {
+      const id = window.requestAnimationFrame(() => {
+        setPresetId(matched.id);
+        setArgValues(nextArgs);
+      });
+      return () => window.cancelAnimationFrame(id);
+    }
+  }, []);
+
+  const syncUrl = (nextFn: string, nextArgs: string[]) => {
+    if (!window.location.pathname.startsWith("/tools/abi-calldata-encoder")) return;
+    syncToolParamsToUrl(
+      { fn: nextFn, a0: nextArgs[0] ?? "", a1: nextArgs[1] ?? "" },
+      ABI_URL_DEFAULTS
+    );
+  };
+
   const preset = PRESETS.find((p) => p.id === presetId) ?? PRESETS[0];
 
   const handleSelectPreset = (nextId: string) => {
     const next = PRESETS.find((p) => p.id === nextId) ?? PRESETS[0];
     setPresetId(nextId);
     setArgValues([...next.defaultArgs]);
+    syncUrl(nextId, next.defaultArgs);
   };
 
   const encoded = useMemo(() => {
@@ -140,6 +177,7 @@ export function AbiEncoderVisualizer() {
                   const next = [...argValues];
                   next[idx] = e.target.value;
                   setArgValues(next);
+                  syncUrl(presetId, next);
                 }}
                 className="w-full rounded-md border border-[#C2BCB0] bg-[#FFFFFF] px-2.5 py-1.5 font-mono text-xs text-[#1A1A1D] focus:border-[#627EEA] focus:outline-none"
               />
