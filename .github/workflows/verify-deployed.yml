@@ -22,7 +22,36 @@ jobs:
     name: Live Synthetic Verification
     runs-on: ubuntu-latest
     steps:
+      - name: Resolve live deployed commit
+        id: deployed
+        env:
+          TARGET_URL: ${{ inputs.deployed_url || vars.FIREBASE_HOSTING_URL }}
+          EXPECTED_VERSION: ${{ inputs.expected_version }}
+        run: |
+          BASE_URL="${TARGET_URL%/}"
+          REF="$EXPECTED_VERSION"
+          if [ -z "$REF" ]; then
+            HEALTH_JSON=$(curl -fsSL --max-time 15 "${BASE_URL}/api/health" 2>/dev/null || true)
+            REF=$(node -e '
+              try {
+                const data = JSON.parse(process.argv[1] || "{}");
+                const sha = typeof data.gitSha === "string" ? data.gitSha.trim() : "";
+                if (/^[0-9a-f]{40}$/i.test(sha)) {
+                  process.stdout.write(sha);
+                }
+              } catch {}
+            ' "$HEALTH_JSON")
+          fi
+          if [ -n "$REF" ]; then
+            echo "ref=$REF" >> "$GITHUB_OUTPUT"
+            echo "Checking out live deployed ref: $REF"
+          else
+            echo "ref=${{ github.sha }}" >> "$GITHUB_OUTPUT"
+            echo "Falling back to workflow head ref: ${{ github.sha }}"
+          fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ steps.deployed.outputs.ref }}
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22"
